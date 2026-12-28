@@ -38,15 +38,24 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 
 # 2) Пользователь opencode (uid/gid 1000) + subordinate id для rootless-режима.
-#    /etc/subuid и /etc/subgid обязательны: rootlesskit и dockerd маппят
-#    uid'ы внутренних контейнеров через эти диапазоны.
-#    GID 1000 может быть уже занят служебной группой одного из пакетов —
-#    в этом случае переиспользуем его (важно число, а не имя группы).
+#    ВАЖНО: базовый образ ubuntu:24.04 уже содержит пользователя "ubuntu"
+#    с uid/gid 1000 и записи ubuntu:100000:65536 в /etc/subuid и /etc/subgid.
+#    Переименовываем его в opencode (uid/gid и диапазоны сохраняются),
+#    а на случай будущего базового образа без этого пользователя —
+#    создаём с нуля.
 RUN set -eux; \
-    getent group 1000 >/dev/null 2>&1 || groupadd --gid 1000 opencode; \
-    useradd --uid 1000 --gid 1000 --create-home --shell /bin/bash opencode; \
-    echo "opencode:100000:65536" >> /etc/subuid; \
-    echo "opencode:100000:65536" >> /etc/subgid; \
+    if id ubuntu >/dev/null 2>&1; then \
+        usermod -l opencode ubuntu; \
+        groupmod -n opencode "$(id -gn opencode)"; \
+        usermod -d /home/opencode -m opencode; \
+        sed -i 's/^ubuntu:/opencode:/' /etc/subuid /etc/subgid; \
+    else \
+        getent group 1000 >/dev/null 2>&1 || groupadd --gid 1000 opencode; \
+        useradd --uid 1000 --gid 1000 --create-home --shell /bin/bash opencode; \
+        echo "opencode:100000:65536" >> /etc/subuid; \
+        echo "opencode:100000:65536" >> /etc/subgid; \
+    fi; \
+    chsh -s /bin/bash opencode; \
     mkdir -p /run/user/1000 /home/opencode/projects \
         /home/opencode/.config /home/opencode/.local/share; \
     chown -R 1000:1000 /run/user/1000 /home/opencode
