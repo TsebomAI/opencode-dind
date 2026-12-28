@@ -40,13 +40,16 @@ RUN apt-get update \
 # 2) Пользователь opencode (uid/gid 1000) + subordinate id для rootless-режима.
 #    /etc/subuid и /etc/subgid обязательны: rootlesskit и dockerd маппят
 #    uid'ы внутренних контейнеров через эти диапазоны.
-RUN groupadd --gid 1000 opencode \
-    && useradd --uid 1000 --gid 1000 --create-home --shell /bin/bash opencode \
-    && echo "opencode:100000:65536" >> /etc/subuid \
-    && echo "opencode:100000:65536" >> /etc/subgid \
-    && mkdir -p /run/user/1000 /home/opencode/projects \
-        /home/opencode/.config /home/opencode/.local/share \
-    && chown -R 1000:1000 /run/user/1000 /home/opencode
+#    GID 1000 может быть уже занят служебной группой одного из пакетов —
+#    в этом случае переиспользуем его (важно число, а не имя группы).
+RUN set -eux; \
+    getent group 1000 >/dev/null 2>&1 || groupadd --gid 1000 opencode; \
+    useradd --uid 1000 --gid 1000 --create-home --shell /bin/bash opencode; \
+    echo "opencode:100000:65536" >> /etc/subuid; \
+    echo "opencode:100000:65536" >> /etc/subgid; \
+    mkdir -p /run/user/1000 /home/opencode/projects \
+        /home/opencode/.config /home/opencode/.local/share; \
+    chown -R 1000:1000 /run/user/1000 /home/opencode
 
 # 3) OpenCode CLI — официальный инсталлятор, ставит бинарник в
 #    /home/opencode/.opencode/bin (работает от непривилегированного пользователя).
