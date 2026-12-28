@@ -33,7 +33,7 @@ RUN apt-get update \
         git ripgrep \
         docker-ce docker-ce-cli containerd.io \
         docker-buildx-plugin docker-compose-plugin \
-        docker-rootless-extras rootlesskit slirp4netns uidmap \
+        docker-ce-rootless-extras slirp4netns uidmap \
         fuse-overlayfs iproute2 \
     && rm -rf /var/lib/apt/lists/*
 
