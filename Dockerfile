@@ -19,14 +19,18 @@ ENV DEBIAN_FRONTEND=noninteractive
 # 1) Docker Engine + компоненты rootless-режима из официального репозитория Docker.
 #    Пакеты dockerd/runc/containerd устанавливаются, но НЕ запускаются от root:
 #    демон стартует от пользователя opencode через dockerd-rootless.sh (entrypoint.sh).
-RUN install -m 0755 -d /etc/apt/keyrings \
+#    Сначала bootstrap (curl), т.к. в базовом ubuntu его нет.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates curl \
+    && rm -rf /var/lib/apt/lists/* \
+    && install -m 0755 -d /etc/apt/keyrings \
     && curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc \
     && chmod a+r /etc/apt/keyrings/docker.asc \
     && echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu noble stable" \
         > /etc/apt/sources.list.d/docker.list \
     && apt-get update \
     && apt-get install -y --no-install-recommends \
-        ca-certificates curl git gnupg ripgrep \
+        git ripgrep \
         docker-ce docker-ce-cli containerd.io \
         docker-buildx-plugin docker-compose-plugin \
         docker-rootless-extras rootlesskit slirp4netns uidmap \
