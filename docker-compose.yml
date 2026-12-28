@@ -12,12 +12,29 @@ services:
     # tini: корректная обработка сигналов и реапинг фоновых процессов dockerd.
     init: true
 
-    # Привилегии: НИКАКИХ. Ни privileged, ни cap_add, ни host-сокетов.
-    # Вместо этого — два точечных профиля:
+    # Привилегии: ровно ОДНА capability — CAP_SYS_ADMIN, и ни одной другой.
+    #
+    # Почему она необходима (подтверждено кодом ядра Linux v6.8):
+    #   * запись любого uid_map/gid_map (map_write, строка 977) требует,
+    #     чтобы открывший файл процесс — setuid-помощник newuidmap — имел
+    #     CAP_SYS_ADMIN над целевым user namespace;
+    #   * setuid-root бинарники получают permitted/effective caps РОВНО из
+    #     bounding set предка (handle_privileged_root: pP' = cap_bset | pI);
+    #   * дефолтный bounding set Docker (CapBnd=0xa80425fb) CAP_SYS_ADMIN НЕ
+    #     содержит (бит 21 = 0).
+    # Поэтому без этой cap newuidmap получает EPERM на записи uid_map и
+    # rootlesskit не может настроить map. Обход через setcap не помогает:
+    # file-caps тоже ограничены bounding set.
+    #
+    # Больше ничего не выдаём: ни privileged, ни host-сокетов, ни других caps.
+    # Контейнер остаётся non-root (uid 1000) и дополнительно ограничен двумя
+    # точечными профилями:
     #   apparmor=rootless-dind        — userns/mount для rootlesskit
     #                                   (загрузить: sudo ./apparmor/install.sh)
-    #   seccomp=<наш профиль>         — namespace/mount-вызовы без CAP_SYS_ADMIN
+    #   seccomp=<наш профиль>         — namespace/mount-вызовы
     #                                   (дефолтный профиль Docker их запрещает)
+    cap_add:
+      - SYS_ADMIN
     security_opt:
       - apparmor=rootless-dind
       - seccomp=./seccomp/opencode-dind.json
