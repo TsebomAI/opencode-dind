@@ -1,0 +1,63 @@
+name: opencode-dind
+
+services:
+  opencode-dind:
+    build: .
+    image: opencode-dind:latest
+    container_name: opencode-dind
+
+    # Все процессы контейнера — от непривилегированного пользователя
+    # opencode (uid/gid 1000). root/sudo внутри нет.
+    user: "1000:1000"
+    # tini: корректная обработка сигналов и реапинг фоновых процессов dockerd.
+    init: true
+
+    # Привилегии: НИКАКИХ. Ни privileged, ни cap_add, ни host-сокетов.
+    # Вместо этого — два точечных профиля:
+    #   apparmor=rootless-dind        — userns/mount для rootlesskit
+    #                                   (загрузить: sudo ./apparmor/install.sh)
+    #   seccomp=<наш профиль>         — namespace/mount-вызовы без CAP_SYS_ADMIN
+    #                                   (дефолтный профиль Docker их запрещает)
+    security_opt:
+      - apparmor=rootless-dind
+      - seccomp=./seccomp/opencode-dind.json
+
+    # Устройства, которые при privileged выдались бы неявно:
+    #   /dev/net/tun — slirp4netns (сеть rootlesskit);
+    #   /dev/fuse    — fuse-overlayfs (хранилище внутреннего dockerd).
+    # Сам контейнер без CAP_NET_ADMIN создать интерфейс не может —
+    # tun используется только внутри собственного netns rootlesskit.
+    devices:
+      - /dev/net/tun
+      - /dev/fuse
+
+    environment:
+      XDG_RUNTIME_DIR: /run/user/1000
+      DOCKER_HOST: unix:///run/user/1000/docker.sock
+
+    volumes:
+      # данные внутреннего dockerd + состояние OpenCode
+      - opencode-data:/home/opencode/.local/share
+      # сокет демона и state rootlesskit (виден и OpenCode, и соседним контейнерам)
+      - opencode-runtime:/run/user/1000
+      # выделенная директория проектов (единственная рабочая область OpenCode)
+      - opencode-projects:/home/opencode/projects
+      # конфиг и авторизация OpenCode (чтобы не логиниться заново)
+      - opencode-config:/home/opencode/.config
+
+    # Сокет хостового docker (/var/run/docker.sock) НЕ монтируется:
+    # внутренний демон полностью изолирован от docker на хосте.
+    # Порты хосту не публикуются.
+
+    healthcheck:
+      test: ["CMD-SHELL", "docker info >/dev/null 2>&1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+
+volumes:
+  opencode-data:
+  opencode-runtime:
+  opencode-projects:
+  opencode-config:
