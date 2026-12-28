@@ -72,7 +72,9 @@ RUN curl -fsSL https://opencode.ai/install | bash -s -- --no-modify-path \
 
 # 4) Entrypoint: чистит устаревшее состояние, поднимает rootless dockerd,
 #    ждёт сокет и исполняет команду контейнера.
-COPY --chown=root:root entrypoint.sh /usr/local/bin/entrypoint.sh
+#    (chmod требует root — возвращаемся к root'у только на время слоя.)
+USER root
+COPY entrypoint.sh /usr/local/bin/entrypoint.sh
 RUN chmod 0755 /usr/local/bin/entrypoint.sh
 
 USER opencode
